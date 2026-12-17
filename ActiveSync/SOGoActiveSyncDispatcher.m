@@ -159,6 +159,7 @@ void handle_eas_terminate(int signum)
   folderTableURL = nil;
   imapFolderGUIDS = nil;
   syncRequest = nil;
+  syncStatusPending = NO;
 
   easShouldTerminate = NO;
   signal(SIGTERM, handle_eas_terminate);
@@ -264,8 +265,13 @@ void handle_eas_terminate(int signum)
 
           // Get the GUID of the IMAP folder
           imapFolderGUIDS = [accountFolder imapFolderGUIDs];
-          [imapFolderGUIDS retain];
 
+          // The map is only empty if the folder list could not be read (there is
+          // always an INBOX): don't keep it, so that the next lookup asks again.
+          if ([imapFolderGUIDS count])
+            [imapFolderGUIDS retain];
+          else
+            imapFolderGUIDS = nil;
         }
 
         return [[[imapFolderGUIDS allKeysForObject:  [NSString stringWithFormat: @"folder%@", theIdToTranslate]] objectAtIndex: 0] substringFromIndex: 6] ;

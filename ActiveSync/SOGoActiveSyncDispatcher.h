@@ -47,6 +47,7 @@ static volatile BOOL easShouldTerminate = NO;
   id context;
 
   NSNumber *syncRequest;
+  BOOL syncStatusPending;
   BOOL debugOn;
 }
 
