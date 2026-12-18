@@ -32,7 +32,8 @@ instead, change that define and rebuild.
 A status-only answer (12 or 16) is written in the response on every protocol
 version. Without `HeartbeatInterval` it comes at once; with
 `HeartbeatInterval` it comes when another collection of the request changes,
-or at the end of the heartbeat at the latest.
+or at the end of the heartbeat at the latest. The one exception is a folder
+without metadata: its `Status 12` comes at once, as before.
 
 Each answer has this shape (WBXML decoded):
 
@@ -96,11 +97,33 @@ Before this change, the same requests got an HTTP 200 with an empty body on
    end of the heartbeat. If the folder opens again during the heartbeat, it
    is synced normally instead. A client repeating this request makes at most
    one request per heartbeat, never a tight loop.
+   Variant: with the folder list failing (test 3 variant), send the request
+   with `HeartbeatInterval 60` and 20 `mail/` collections, then stop the
+   fault after about 10 seconds. Expected: the IMAP log shows at most one
+   folder `LIST` per heartbeat pass (not one per collection), and once the
+   fault stops the folders sync normally, without `Status 16`.
+8. **Folder without metadata.** Remove the device's folder metadata rows
+   (or use a new device id without FolderSync), then Sync INBOX and `mail/shared`
+   (the namespace root) with `SyncKey 0`, with and without
+   `HeartbeatInterval 60`.
+   Expected: INBOX gets `Status 12` at once, also with `HeartbeatInterval`;
+   the namespace root gets the empty-folder answer (`SyncKey -1`, `Status 1`),
+   and with `SyncKey 7` it gets `SyncKey 0`, `Status 3`.
+9. **Mixed request.** Without `HeartbeatInterval`, Sync INBOX and a stale id
+   in the same request. Expected: one response with both collections, INBOX
+   synced normally and the stale id with `Status 12`.
+
+Before running the tests on this branch, run tests 1, 2, 3 and 6 on a build of
+the base commit (`9e2adeec3`) and record the empty body (12.1, 14.0, 14.1) or
+`<Collections/>` (2.5, 12.0): this shows that the tests fail without the fix.
 
 ## Pass criteria
 
 - No Sync of a collection SOGo can't open is answered with an empty body or
   without a status for that collection, on any of the five versions.
 - Normal and non-selectable folders behave as before.
-- With a real iOS device on a test server: fewer than 5 Syncs per minute for
-  the stale folder, and no `200 0` lines for `Cmd=Sync` in the access log.
+- With a real iOS device on a test server: no `200 0` lines for `Cmd=Sync`
+  in the access log. Fewer than 5 Syncs per minute for the stale folder is
+  only expected once the FolderSync after Status 12 removes the folder from
+  the device (piece 2, #5); until then, record the rate of Sync and FolderSync
+  requests.

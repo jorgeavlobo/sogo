@@ -1996,7 +1996,9 @@ FIXME
 
   changeBuffer = [NSMutableString string];
   commandsBuffer = [NSMutableString string];
-  
+
+  // Not set by -realCollectionIdWithFolderType: when the request has no CollectionId.
+  folderType = ActiveSyncGenericFolder;
   collectionId = [[(id)[theDocumentElement getElementsByTagName: @"CollectionId"] lastObject] textValue];
   realCollectionId = [collectionId realCollectionIdWithFolderType: &folderType];
   realCollectionId = [self globallyUniqueIDToIMAPFolderName: realCollectionId  type: folderType];
@@ -2073,10 +2075,16 @@ FIXME
                                       inBuffer: theBuffer
                                 changeDetected: changeDetected];
       else
-        [self _appendCollection: collectionId
-                        syncKey: syncKey
-                         status: SYNC_STATUS_HIERARCHY_CHANGED
-                       inBuffer: theBuffer];
+        {
+          [self _appendCollection: collectionId
+                          syncKey: syncKey
+                           status: SYNC_STATUS_HIERARCHY_CHANGED
+                         inBuffer: theBuffer];
+
+          // The folder exists and a FolderSync repairs its metadata: answer at once,
+          // as before, instead of at the end of the heartbeat.
+          *changeDetected = YES;
+        }
 
       return;
     }
@@ -2798,6 +2806,7 @@ FIXME
       // We're good to go to sync the collections
       s = [NSMutableString string];
       syncStatusPending = NO;
+      imapFolderGUIDSUnreadable = NO;
 
       for (j = 0; j < [allCollections count]; j++)
         {
@@ -2833,6 +2842,10 @@ FIXME
 
                   // Make sure we end the heardbeat-loop.
                   heartbeatInterval = internalInterval = 1;
+
+                  // The newer Sync answers the status of the collections we couldn't
+                  // open: don't push this request's old buffer for them.
+                  syncStatusPending = NO;
 
                   break;
                 }

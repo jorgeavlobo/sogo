@@ -48,6 +48,7 @@ static volatile BOOL easShouldTerminate = NO;
 
   NSNumber *syncRequest;
   BOOL syncStatusPending;
+  BOOL imapFolderGUIDSUnreadable;
   BOOL debugOn;
 }
 

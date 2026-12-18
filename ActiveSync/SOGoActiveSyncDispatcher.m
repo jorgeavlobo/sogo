@@ -160,6 +160,7 @@ void handle_eas_terminate(int signum)
   imapFolderGUIDS = nil;
   syncRequest = nil;
   syncStatusPending = NO;
+  imapFolderGUIDSUnreadable = NO;
 
   easShouldTerminate = NO;
   signal(SIGTERM, handle_eas_terminate);
@@ -257,7 +258,7 @@ void handle_eas_terminate(int signum)
       SOGoMailAccount *accountFolder;
       SOGoUserFolder *userFolder;
 
-      if (!imapFolderGUIDS)
+      if (!imapFolderGUIDS && !imapFolderGUIDSUnreadable)
         {
           userFolder = [[context activeUser] homeFolderInContext: context];
           accountsFolder = [userFolder lookupName: @"Mail" inContext: context acquire: NO];
@@ -267,11 +268,16 @@ void handle_eas_terminate(int signum)
           imapFolderGUIDS = [accountFolder imapFolderGUIDs];
 
           // The map is only empty if the folder list could not be read (there is
-          // always an INBOX): don't keep it, so that the next lookup asks again.
+          // always an INBOX): don't keep it, so that a later pass of a Sync
+          // heartbeat asks again (see -processSync:inResponse:). Until then, the
+          // other lookups don't send the same LIST to a failing IMAP server.
           if ([imapFolderGUIDS count])
             [imapFolderGUIDS retain];
           else
-            imapFolderGUIDS = nil;
+            {
+              imapFolderGUIDS = nil;
+              imapFolderGUIDSUnreadable = YES;
+            }
         }
 
         return [[[imapFolderGUIDS allKeysForObject:  [NSString stringWithFormat: @"folder%@", theIdToTranslate]] objectAtIndex: 0] substringFromIndex: 6] ;
