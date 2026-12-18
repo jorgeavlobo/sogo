@@ -104,8 +104,8 @@ Before this change, the same requests got an HTTP 200 with an empty body on
    fault stops the folders sync normally, without `Status 16`.
 8. **Folder without metadata.** Remove the device's folder metadata rows
    (or use a new device id without FolderSync), then Sync INBOX and `mail/shared`
-   (the namespace root) with `SyncKey 0`, with and without
-   `HeartbeatInterval 60`.
+   (the namespace root) in two separate requests, each with `SyncKey 0`, with
+   and without `HeartbeatInterval 60`.
    Expected: INBOX gets `Status 12` at once, also with `HeartbeatInterval`;
    the namespace root gets the empty-folder answer (`SyncKey -1`, `Status 1`),
    and with `SyncKey 7` it gets `SyncKey 0`, `Status 3`.
@@ -122,8 +122,9 @@ the base commit (`9e2adeec3`) and record the empty body (12.1, 14.0, 14.1) or
 - No Sync of a collection SOGo can't open is answered with an empty body or
   without a status for that collection, on any of the five versions.
 - Normal and non-selectable folders behave as before.
-- With a real iOS device on a test server: no `200 0` lines for `Cmd=Sync`
-  in the access log. Fewer than 5 Syncs per minute for the stale folder is
+- With a real iOS device on a test server: no `200 0` answer to a `Cmd=Sync`
+  that names only the stale folder without `HeartbeatInterval` (an unchanged
+  heartbeat may still end with an empty answer, as before). Fewer than 5 Syncs per minute for the stale folder is
   only expected once the FolderSync after Status 12 removes the folder from
   the device (piece 2, #5); until then, record the rate of Sync and FolderSync
   requests.

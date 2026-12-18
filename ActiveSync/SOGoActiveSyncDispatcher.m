@@ -2612,6 +2612,9 @@ void handle_eas_terminate(int signum)
       if (easShouldTerminate)
         break;
 
+      // A folder list that could not be read is asked again once per pass.
+      imapFolderGUIDSUnreadable = NO;
+
       pool = [[NSAutoreleasePool alloc] init];
       for (j = 0; j < [allFoldersID count]; j++)
         {
