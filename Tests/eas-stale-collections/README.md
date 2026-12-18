@@ -140,9 +140,11 @@ id of the list that is not in the current folder list, in addition to the
 `<Add>`s (and to the `<Delete>`s that the device's folder rows already give
 on an incremental FolderSync). The same ServerId is never sent twice in one
 answer, and never both as `<Add>` and `<Delete>`. The `<Delete>` is sent
-again in each later FolderSync as long as the device syncs the id between two
-FolderSyncs; the id is dropped from the list at the first FolderSync after a
-`<Delete>` with no Sync of the id in between. The third Sync request that
+again in each later FolderSync until the device has received it and stopped
+syncing the id: the id is dropped from the list at the first FolderSync that
+sends the SyncKey of the answer with its last `<Delete>`, if no Sync of the id
+came in between. A FolderSync with an older SyncKey (the answer was lost) or
+with `SyncKey 0` gets the `<Delete>` again. The third Sync request that
 names the id after a FolderSync sent its `<Delete>`
 (`STALE_SYNCS_BEFORE_EMPTY_FOLDER` in `ActiveSync/SOGoActiveSyncDispatcher.m`)
 and every later one get the empty-folder answer of test 4 instead of
@@ -176,12 +178,18 @@ A FolderSync answer with a stale id has this shape (WBXML decoded):
 ```
 
 11. **Incremental FolderSync after a stale Sync (#3 test 8).** Run test 1
-    (Sync of `mail/<GUID of StaleTest>` answered with `Status 12`), then a
+    (Sync of `mail/<GUID of StaleTest>` answered with `Status 12`), but remove
+    only the device's folder rows (`c_path` starting with `/<deviceId>+`) and
+    keep its own row `/<deviceId>`, which holds the FolderSync key; then a
     FolderSync with the device's current SyncKey.
     Expected: `<Delete>` with that `ServerId`, exactly once, and `Count` equal
     to the number of `Add`, `Update` and `Delete` elements. A second FolderSync
-    right after it, with no Sync in between, has no `<Delete>` for that id
-    (the device dropped it); the row's list no longer has the id.
+    with the SyncKey of that answer, with no Sync in between, has no
+    `<Delete>` for that id (the device dropped it); the row's list no longer
+    has the id.
+    Lost answer: send the second FolderSync with the SyncKey of the request
+    before it instead (as if the answer was lost): the `<Delete>` is sent
+    again; a third FolderSync with the newest SyncKey then has none.
     Variant: the bare old name of test 2 (`mail%2FTemplates`): the `<Delete>`
     has `ServerId` `mail%2FTemplates`, as the device sent it.
 12. **FolderSync with SyncKey 0 (#3 test 9).** Run test 1, then a FolderSync
@@ -211,15 +219,20 @@ A FolderSync answer with a stale id has this shape (WBXML decoded):
     without a push on 12.1 and later (no loop), and each FolderSync still
     repeats the `<Delete>`. Once the device stops syncing the id, the next
     FolderSync still sends the `<Delete>` if a Sync came since the previous
-    one, and the FolderSync after that drops it.
+    one, and the FolderSync after that (with the SyncKey of that answer)
+    drops it.
     Variant with `HeartbeatInterval 60`: one request counts once, however
     many heartbeat passes it has.
 
 Also check, for tests 11 to 14: when the folder list can't be read (test 3
 variant), FolderSync sends no `<Delete>` from the list and leaves the list
-unchanged; non-selectable folders (test 4) and `Status 16` ids (test 3) are
-never recorded; normal folders, calendars and address books get the same
-FolderSync answers as before, apart from the `<Delete>`s of the list.
+unchanged; a Sync of a non-selectable folder (test 4) or of a `Status 16` id
+(test 3) neither adds an id to the list nor counts as a stale Sync (FolderSync
+may already list those folders as folders it gave); a mail folder that the
+device deletes itself (FolderDelete) gets no `<Delete>` in later FolderSyncs;
+a folder deleted on the server gets one `<Delete>` per FolderSync, never two;
+normal folders, calendars and address books get the same FolderSync answers
+as before, apart from the `<Delete>`s of the list.
 
 Before running tests 11 to 14 on this branch, run them on a build of the
 base commit (`30abb87b0`): with the device's cache rows removed (test 1),

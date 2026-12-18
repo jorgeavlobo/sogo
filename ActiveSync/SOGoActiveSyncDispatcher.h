@@ -56,6 +56,7 @@ static volatile BOOL easShouldTerminate = NO;
 - (NSMutableDictionary *) globalMetadataForDevice;
 
 - (BOOL) staleMailCollectionNeedsEmptyAnswer: (NSString *) theServerId;
+- (void) forgetMailServerId: (NSString *) theServerId;
 
 - (id) collectionFromId: (NSString *) theCollectionId
                    type: (SOGoMicrosoftActiveSyncFolderType) theFolderType;
