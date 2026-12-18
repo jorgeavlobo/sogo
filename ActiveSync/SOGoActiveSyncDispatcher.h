@@ -47,12 +47,15 @@ static volatile BOOL easShouldTerminate = NO;
   id context;
 
   NSNumber *syncRequest;
+  NSMutableDictionary *staleMailCollections;
   BOOL syncStatusPending;
   BOOL imapFolderGUIDSUnreadable;
   BOOL debugOn;
 }
 
 - (NSMutableDictionary *) globalMetadataForDevice;
+
+- (BOOL) staleMailCollectionNeedsEmptyAnswer: (NSString *) theServerId;
 
 - (id) collectionFromId: (NSString *) theCollectionId
                    type: (SOGoMicrosoftActiveSyncFolderType) theFolderType;
