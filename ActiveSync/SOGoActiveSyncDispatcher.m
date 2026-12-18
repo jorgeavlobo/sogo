@@ -1172,9 +1172,13 @@ void handle_eas_terminate(int signum)
       changed = YES;
 
       // As for the folder rows above: a folder created later with the same id
-      // must not find this one's stale data.
+      // must not find this one's stale data. The id may come from the device:
+      // only a plain folder path names a row.
       guid = [serverId realCollectionIdWithFolderType: &folderType];
-      if (folderType == ActiveSyncMailFolder && [guid length] && [guid rangeOfString: @"//"].location == NSNotFound)
+      if (folderType == ActiveSyncMailFolder && [guid length] &&
+          ![guid hasPrefix: @"/"] && ![guid hasSuffix: @"/"] &&
+          [guid rangeOfString: @"//"].location == NSNotFound &&
+          [guid rangeOfString: @".."].location == NSNotFound)
         {
           folderRow = [SOGoCacheGCSObject objectWithName: [NSString stringWithFormat: @"%@+folder%@", [context objectForKey: @"DeviceId"], guid]
                                              inContainer: nil];
