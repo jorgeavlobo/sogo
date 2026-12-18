@@ -1965,7 +1965,7 @@ FIXME
 {
   [theBuffer appendString: @"<Collection>"];
   [theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", (theSyncKey ? [theSyncKey activeSyncRepresentationInContext: context] : @"0")];
-  [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", [theCollectionId activeSyncRepresentationInContext: context]];
+  [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", (theCollectionId ? [theCollectionId activeSyncRepresentationInContext: context] : @"")];
   [theBuffer appendFormat: @"<Status>%d</Status>", theStatus];
   [theBuffer appendString: @"</Collection>"];
 

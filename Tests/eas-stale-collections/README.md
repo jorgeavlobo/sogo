@@ -78,10 +78,11 @@ Before this change, the same requests got an HTTP 200 with an empty body on
    out of the folder list, so FolderSync doesn't advertise it and Sync answers
    `Status 12` for it. That is not a transient error.
 4. **Non-selectable folder.** Sync `mail/Shared` (Dovecot shared namespace)
-   with `SyncKey 0`, then with `SyncKey -1`.
+   with `SyncKey 0`, then with `SyncKey -1`, then with `SyncKey 7`.
    Expected: `SyncKey -1`, `Status 1`, `Class Email` (the answer of bug #5872's
-   fix). With `SyncKey -1` the collection is not pushed on its own on 12.1 and
-   later (no change), as before.
+   fix); with `SyncKey 7`: `SyncKey 0`, `Status 3`. With `SyncKey -1` the
+   collection is not pushed on its own on 12.1 and later (no change), as
+   before.
 5. **Normal folders.** Initial Sync (`SyncKey 0`) and incremental Sync of
    INBOX, a calendar and an address book.
    Expected: same answers as before the change.
@@ -105,28 +106,37 @@ Before this change, the same requests got an HTTP 200 with an empty body on
    Same with a `Ping` of the mail folders: once the fault stops, the next
    pass reads the folder list again and a new message in INBOX ends the Ping.
 8. **Folder without metadata.** Remove the device's folder metadata rows
-   (or use a new device id without FolderSync), then Sync INBOX and `mail/shared`
-   (the namespace root) in two separate requests, each with `SyncKey 0`, with
-   and without `HeartbeatInterval 60`.
+   (or use a new device id without FolderSync), then Sync INBOX and the
+   namespace root of test 4 (`mail/Shared`, same case as the Dovecot prefix)
+   in two separate requests, each with `SyncKey 0`, with and without
+   `HeartbeatInterval 60`.
    Expected: INBOX gets `Status 12` at once, also with `HeartbeatInterval`;
    the namespace root gets the empty-folder answer (`SyncKey -1`, `Status 1`),
    and with `SyncKey 7` it gets `SyncKey 0`, `Status 3`.
 9. **Mixed request.** Without `HeartbeatInterval`, Sync INBOX and a stale id
    in the same request. Expected: one response with both collections, INBOX
    synced normally and the stale id with `Status 12`.
+10. **Id without a known prefix.** Sync `CollectionId` `foo` with `SyncKey 0`,
+    then a Sync whose `Collection` has no `CollectionId` element.
+    Expected on all versions: non-empty body, `Status 12`, the request's
+    `SyncKey` echoed (`CollectionId` `foo`, or empty for the missing element).
 
-Before running the tests on this branch, run tests 1, 2, 3 and 6 on a build of
-the base commit (`9e2adeec3`) and record the empty body (12.1, 14.0, 14.1) or
-`<Collections/>` (2.5, 12.0): this shows that the tests fail without the fix.
+Before running the tests on this branch, run tests 1, 2, 3, 6, 8 (namespace
+root part) and 10 on a build of the base commit (`9e2adeec3`) and record the
+empty body (12.1, 14.0, 14.1) or `<Collections/>` (2.5, 12.0): this shows
+that the tests fail without the fix.
 
 ## Pass criteria
 
 - No Sync of a collection SOGo can't open is answered with an empty body or
-  without a status for that collection, on any of the five versions.
+  without a status for that collection, on any of the five versions. The one
+  exception is a heartbeat that a newer Sync from the same device stops: on
+  12.1 and later it gets an empty body, and the newer Sync carries the status.
 - Normal and non-selectable folders behave as before.
 - With a real iOS device on a test server: no `200 0` answer to a `Cmd=Sync`
-  that names the stale folder. An empty answer is only expected for an
-  unchanged heartbeat in which no collection needs a status, as before. Fewer than 5 Syncs per minute for the stale folder is
-  only expected once the FolderSync after Status 12 removes the folder from
-  the device (piece 2, #5); until then, record the rate of Sync and FolderSync
-  requests.
+  that names the stale folder, except a heartbeat stopped by a newer Sync (see
+  above). An empty answer is otherwise only expected for an unchanged
+  heartbeat in which no collection needs a status, as before.
+- Fewer than 5 Syncs per minute for the stale folder is only expected once
+  the FolderSync after Status 12 removes the folder from the device (piece 2,
+  #5); until then, record the rate of Sync and FolderSync requests.
