@@ -888,7 +888,7 @@ void handle_eas_terminate(int signum)
 // The list has its own row. Its name starts with '+', so it is not one of the
 // device's rows ("/<deviceId>%"): resetdevice and the folder lookups leave it
 // alone. It holds at most MAIL_SERVER_IDS_MAX ids of at most
-// MAIL_SERVER_ID_MAX_LENGTH characters, as ServerId -> { Used, Deletes,
+// MAIL_SERVER_ID_MAX_LENGTH characters, as ServerId -> { Used, Given, Deletes,
 // DeleteKey, Synced, StaleSyncs }.
 //
 - (SOGoCacheGCSObject *) _mailServerIdsObject
@@ -941,6 +941,20 @@ void handle_eas_terminate(int signum)
 {
   return [NSMutableDictionary dictionaryWithObject: [NSNumber numberWithInt: (int) [[NSCalendarDate date] timeIntervalSince1970]]
                                             forKey: @"Used"];
+}
+
+//
+// An entry for an id that FolderSync gave the device (an <Add> now or before),
+// as opposed to an id that only the device has sent.
+//
+- (NSMutableDictionary *) _newGivenMailServerIdEntry
+{
+  NSMutableDictionary *entry;
+
+  entry = [self _newMailServerIdEntry];
+  [entry setObject: [NSNumber numberWithInt: 1]  forKey: @"Given"];
+
+  return entry;
 }
 
 //
@@ -1142,9 +1156,9 @@ void handle_eas_terminate(int signum)
       // The folder exists (again): the device keeps it.
       if ([theGivenIds containsObject: serverId] || [self _mailServerId: serverId  inGUIDs: guids])
         {
-          if ([entry objectForKey: @"Deletes"])
+          if ([entry objectForKey: @"Deletes"] || ![entry objectForKey: @"Given"])
             {
-              [ids setObject: [self _newMailServerIdEntry]  forKey: serverId];
+              [ids setObject: [self _newGivenMailServerIdEntry]  forKey: serverId];
               changed = YES;
             }
           continue;
@@ -1152,6 +1166,7 @@ void handle_eas_terminate(int signum)
 
       if ([theDeletedIds containsObject: serverId])
         {
+          [entry setObject: [NSNumber numberWithInt: 1]  forKey: @"Given"];
           [self _setMailServerIdEntry: entry  deletedInAnswer: theAnswerKey];
           changed = YES;
           continue;
@@ -1172,13 +1187,11 @@ void handle_eas_terminate(int signum)
       changed = YES;
 
       // As for the folder rows above: a folder created later with the same id
-      // must not find this one's stale data. The id may come from the device:
-      // only a plain folder path names a row.
+      // must not find this one's stale data. Only for an id we gave: an id that
+      // only the device has sent never names a row.
       guid = [serverId realCollectionIdWithFolderType: &folderType];
-      if (folderType == ActiveSyncMailFolder && [guid length] &&
-          ![guid hasPrefix: @"/"] && ![guid hasSuffix: @"/"] &&
-          [guid rangeOfString: @"//"].location == NSNotFound &&
-          [guid rangeOfString: @".."].location == NSNotFound)
+      if ([[entry objectForKey: @"Given"] intValue] && folderType == ActiveSyncMailFolder &&
+          [guid length] && [guid rangeOfString: @"//"].location == NSNotFound)
         {
           folderRow = [SOGoCacheGCSObject objectWithName: [NSString stringWithFormat: @"%@+folder%@", [context objectForKey: @"DeviceId"], guid]
                                              inContainer: nil];
@@ -1196,7 +1209,7 @@ void handle_eas_terminate(int signum)
       if (![ids objectForKey: serverId] && [ids count] < MAIL_SERVER_IDS_MAX &&
           [serverId length] <= MAIL_SERVER_ID_MAX_LENGTH)
         {
-          entry = [self _newMailServerIdEntry];
+          entry = [self _newGivenMailServerIdEntry];
           if ([theDeletedIds containsObject: serverId])
             [self _setMailServerIdEntry: entry  deletedInAnswer: theAnswerKey];
           [ids setObject: entry  forKey: serverId];
