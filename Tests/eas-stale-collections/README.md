@@ -126,6 +126,119 @@ root part) and 10 on a build of the base commit (`9e2adeec3`) and record the
 empty body (12.1, 14.0, 14.1) or `<Collections/>` (2.5, 12.0): this shows
 that the tests fail without the fix.
 
+## FolderSync Deletes for stale mail ids (piece 2, #5)
+
+SOGo keeps, for each device, a list of the mail ServerIds the device holds
+or may hold: every mail folder of a FolderSync answer (with any SyncKey, 0
+included) and every `mail/` id that a Sync answered with `Status 12`. The list
+is one row of `sogo_cache_folder_<user>`, with `c_path` `/+MailServerIds+<deviceId>`
+and `c_type` 201. Its name does not start with `/<deviceId>`, so
+`sogo-tool manage-eas resetdevice` does not remove it.
+
+Every FolderSync whose folder list could be read sends a `<Delete>` for each
+id of the list that is not in the current folder list, in addition to the
+`<Add>`s (and to the `<Delete>`s that the device's folder rows already give
+on an incremental FolderSync). The same ServerId is never sent twice in one
+answer, and never both as `<Add>` and `<Delete>`. The `<Delete>` is sent
+again in each later FolderSync until the device has received it and stopped
+syncing the id: the id is dropped from the list at the first FolderSync that
+sends the SyncKey of the answer with its last `<Delete>`, if no Sync of the id
+came in between. A FolderSync with an older SyncKey (the answer was lost) or
+with `SyncKey 0` gets the `<Delete>` again. The third Sync request that
+names the id after a FolderSync sent its `<Delete>`
+(`STALE_SYNCS_BEFORE_EMPTY_FOLDER` in `ActiveSync/SOGoActiveSyncDispatcher.m`)
+and every later one get the empty-folder answer of test 4 instead of
+`Status 12`. Heartbeat passes of one request count once.
+
+The list holds at most 500 ids (`MAIL_SERVER_IDS_MAX`) of at most 255
+characters (`MAIL_SERVER_ID_MAX_LENGTH`). When it is full, folders of a
+FolderSync answer are not added, and a stale id from Sync replaces the oldest
+id of a folder that still exists (or else the oldest id). A Sync id with a
+control character is not recorded (it still gets `Status 12`).
+
+FolderSync answers do not depend on the protocol version: tests 11 to 14
+expect the same `<Changes>` on 2.5, 12.0, 12.1, 14.0 and 14.1. The Sync
+answers are those of the table above (`Status 12` on every version, the
+empty folder of test 4 on every version). With `SOGoEASDebugEnabled`, each
+stale Sync logs
+`EAS - stale mail collection <id>: <n> <Delete> sent, <m> Sync since, empty folder answer: <0|1>`.
+
+A FolderSync answer with a stale id has this shape (WBXML decoded):
+
+```xml
+<FolderSync xmlns="FolderHierarchy:">
+  <Status>1</Status>
+  <SyncKey>(new key)</SyncKey>
+  <Changes>
+    <Count>(number of Add, Update and Delete elements)</Count>
+    <Add>...</Add>
+    <Delete><ServerId>(the CollectionId the device synced)</ServerId></Delete>
+  </Changes>
+</FolderSync>
+```
+
+11. **Incremental FolderSync after a stale Sync (#3 test 8).** Run test 1
+    (Sync of `mail/<GUID of StaleTest>` answered with `Status 12`), but remove
+    only the device's folder rows (`c_path` starting with `/<deviceId>+`) and
+    keep its own row `/<deviceId>`, which holds the FolderSync key; then a
+    FolderSync with the device's current SyncKey.
+    Expected: `<Delete>` with that `ServerId`, exactly once, and `Count` equal
+    to the number of `Add`, `Update` and `Delete` elements. A second FolderSync
+    with the SyncKey of that answer, with no Sync in between, has no
+    `<Delete>` for that id (the device dropped it); the row's list no longer
+    has the id.
+    Lost answer: send the second FolderSync with the SyncKey of the request
+    before it instead (as if the answer was lost): the `<Delete>` is sent
+    again; a third FolderSync with the newest SyncKey then has none.
+    Variant: the bare old name of test 2 (`mail%2FTemplates`): the `<Delete>`
+    has `ServerId` `mail%2FTemplates`, as the device sent it.
+12. **FolderSync with SyncKey 0 (#3 test 9).** Run test 1, then a FolderSync
+    with `SyncKey 0`.
+    Expected: the `<Add>`s of all folders (as before) plus one `<Delete>` for
+    the stale id; no `<Delete>` for any id that is also an `<Add>`.
+    Variant: a device that never got any ServerId (new device id, no
+    FolderSync yet) syncs `mail%2FTemplates` (test 2), then runs a FolderSync
+    with `SyncKey 0`: `<Delete>` for `mail%2FTemplates` plus the `<Add>`s.
+13. **After resetdevice (#3 test 10).** FolderSync (`SyncKey 0`) so the
+    device gets folder `StaleTest`, delete `StaleTest` over IMAP, run
+    `sogo-tool manage-eas resetdevice <user> <deviceId>`, then FolderSync
+    with the old SyncKey (`Status 9`, as before) and with `SyncKey 0`.
+    Expected: the `SyncKey 0` answer has `<Delete>` for `StaleTest`'s
+    `ServerId`. `listdevices` and `listfolders` don't show the
+    `+MailServerIds+` row.
+    Variant: run test 1 (stale Sync), then `resetdevice`, then FolderSync
+    with `SyncKey 0`: `<Delete>` for the stale id.
+14. **Device ignores the Delete (#3 test 11).** Repeat: Sync the stale id
+    with `SyncKey 0`, then FolderSync with the current SyncKey.
+    Expected, in order: Sync (`Status 12`), FolderSync (`<Delete>`), Sync
+    (`Status 12`), FolderSync (`<Delete>` again), Sync (`Status 12`),
+    FolderSync (`<Delete>` again), Sync (empty folder: `SyncKey -1`,
+    `Status 1`, `Class Email`). Without FolderSyncs between them, the third
+    Sync after the first `<Delete>` gets the empty folder as well. Later
+    Syncs with `SyncKey -1` get the empty folder
+    without a push on 12.1 and later (no loop), and each FolderSync still
+    repeats the `<Delete>`. Once the device stops syncing the id, the next
+    FolderSync still sends the `<Delete>` if a Sync came since the previous
+    one, and the FolderSync after that (with the SyncKey of that answer)
+    drops it.
+    Variant with `HeartbeatInterval 60`: one request counts once, however
+    many heartbeat passes it has.
+
+Also check, for tests 11 to 14: when the folder list can't be read (test 3
+variant), FolderSync sends no `<Delete>` from the list and leaves the list
+unchanged; a Sync of a non-selectable folder (test 4) or of a `Status 16` id
+(test 3) neither adds an id to the list nor counts as a stale Sync (FolderSync
+may already list those folders as folders it gave); a mail folder that the
+device deletes itself (FolderDelete) gets no `<Delete>` in later FolderSyncs;
+a folder deleted on the server gets one `<Delete>` per FolderSync, never two;
+normal folders, calendars and address books get the same FolderSync answers
+as before, apart from the `<Delete>`s of the list.
+
+Before running tests 11 to 14 on this branch, run them on a build of the
+base commit (`30abb87b0`): with the device's cache rows removed (test 1),
+none of them has a `<Delete>` for the stale id, and test 14 never gets the
+empty folder, which shows that they fail without this change.
+
 ## Pass criteria
 
 - No Sync of a collection SOGo can't open is answered with an empty body or
