@@ -2043,6 +2043,18 @@ FIXME
       else
         collectionStatus = SYNC_STATUS_HIERARCHY_CHANGED;
 
+      // A stale mail id is recorded for FolderSync, which sends its <Delete>. If the
+      // device keeps syncing it after that, answer it as an empty folder to end the loop.
+      if (folderType == ActiveSyncMailFolder && collectionStatus == SYNC_STATUS_HIERARCHY_CHANGED &&
+          [self staleMailCollectionNeedsEmptyAnswer: collectionId])
+        {
+          [self _appendEmptyMailFolderCollection: collectionId
+                                         syncKey: syncKey
+                                        inBuffer: theBuffer
+                                  changeDetected: changeDetected];
+          return;
+        }
+
       if (debugOn)
         [self logWithFormat: @"EAS - processSyncCollection: %@ (%@) can't be opened, answering with Status %d", collectionId, realCollectionId, collectionStatus];
 
@@ -2744,6 +2756,7 @@ FIXME
   
   changeDetected = NO;
   syncStatusPending = NO;
+  DESTROY(staleMailCollections);
   maxSyncResponseSize = [[SOGoSystemDefaults sharedSystemDefaults] maximumSyncResponseSize];
   heartbeatInterval = [[[(id)[theDocumentElement getElementsByTagName: @"HeartbeatInterval"] lastObject] textValue] intValue];
   internalInterval = [defaults internalSyncInterval];
